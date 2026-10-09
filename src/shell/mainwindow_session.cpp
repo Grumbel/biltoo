@@ -541,6 +541,46 @@ void MainWindow::publishSessionCursorForIndex(int index)
     m_imageView->setCurrentSessionId(sessionIdAt(index));
 }
 
+void MainWindow::ensureSlideshowNavLoadTimer()
+{
+    if (m_slideshowNavLoadTimer) {
+        return;
+    }
+    m_slideshowNavLoadTimer = new QTimer(this);
+    m_slideshowNavLoadTimer->setSingleShot(true);
+    // 80ms: single taps still climb quickly; hold settles after burst.
+    m_slideshowNavLoadTimer->setInterval(80);
+    connect(m_slideshowNavLoadTimer, &QTimer::timeout, this, [this]() {
+        if (!m_imageView || !isImageMode()) {
+            return;
+        }
+        if (m_currentIndex < 0 || m_currentIndex >= m_session.paths().size()) {
+            return;
+        }
+        // Always clear nav-hot on settle — even if the show ended while the
+        // timer was armed (otherwise soft-only / blank next/prev sticks).
+        m_imageView->hostSlideshow().setSlideshowNavHot(false);
+        if (isSlideshowSession()) {
+            // Re-arm dwell quality (atlas / phase upgrade / blur) for the
+            // settled path only — not every keystroke.
+            m_imageView->hostSlideshow().setSlideshowPhase(
+                m_session.paths().at(m_currentIndex), QString(), -1.0);
+            return;
+        }
+        // Full load + PreferCache climb for the settled index only.
+        m_imageView->hostDisplayPipeline().loadImage(m_session.paths().at(m_currentIndex));
+        // ±1 neighbors: overview tiles into global path RAM (1212 retain).
+        QStringList nbr;
+        if (m_currentIndex > 0) {
+            nbr << m_session.paths().at(m_currentIndex - 1);
+        }
+        if (m_currentIndex + 1 < m_session.paths().size()) {
+            nbr << m_session.paths().at(m_currentIndex + 1);
+        }
+        m_imageView->hostTileNeighborPrefetch().prefetchPaths(nbr, 4);
+    });
+}
+
 void MainWindow::applyCurrentIndexCanvasChange(const QString &path, bool ensureGalleryVisible)
 {
     // DOMAIN: only Image mode replaces the single-image canvas.
@@ -550,6 +590,14 @@ void MainWindow::applyCurrentIndexCanvasChange(const QString &path, bool ensureG
         // Slideshow pure-phase owns the viewport (m_ssFrom/To + atlas). loadImage
         // / PreferCache here raced the 16ms clock and caused soft→HQ frame drops
         // (log: preferCacheClimb after phase-from already at 2048).
+        // Shared settle timer for Image-mode ←/→ (slideshow and normal).
+        // Created once with a unified callback: the first path that armed the
+        // timer used to own the only connection. After a slideshow session the
+        // slideshow-only lambda kept running, saw !isSlideshowSession(), and
+        // returned without clearing navHot — next/prev then stayed soft-only
+        // forever (blank when soft/LQIP was empty). Gallery→Image still worked
+        // because Image::enter loads without navHot.
+        ensureSlideshowNavLoadTimer();
         if (isSlideshowSession()) {
             if (m_imageView) {
                 // User ←/→: nav-hot until quiet. Auto-advance is not key-repeat.
@@ -558,25 +606,6 @@ void MainWindow::applyCurrentIndexCanvasChange(const QString &path, bool ensureG
             // User ←/→: onSlideshowUserNavigated already setSlideshowPhase (soft).
             // Settle: clear nav-hot and re-arm full phase quality once.
             if (!m_slideshowAdvancing) {
-                if (!m_slideshowNavLoadTimer) {
-                    m_slideshowNavLoadTimer = new QTimer(this);
-                    m_slideshowNavLoadTimer->setSingleShot(true);
-                    m_slideshowNavLoadTimer->setInterval(80);
-                    connect(m_slideshowNavLoadTimer, &QTimer::timeout, this, [this]() {
-                        if (!m_imageView || !isSlideshowSession()) {
-                            return;
-                        }
-                        m_imageView->hostSlideshow().setSlideshowNavHot(false);
-                        if (m_currentIndex < 0
-                            || m_currentIndex >= m_session.paths().size()) {
-                            return;
-                        }
-                        // Re-arm dwell quality (atlas / phase upgrade / blur)
-                        // for the settled path only — not every keystroke.
-                        m_imageView->hostSlideshow().setSlideshowPhase(
-                            m_session.paths().at(m_currentIndex), QString(), -1.0);
-                    });
-                }
                 m_slideshowNavLoadTimer->start();
             }
             return;
@@ -584,33 +613,6 @@ void MainWindow::applyCurrentIndexCanvasChange(const QString &path, bool ensureG
         // Key-repeat: soft install every step; PreferCache only after quiet settle.
         m_imageView->hostSlideshow().setSlideshowNavHot(true);
         m_imageView->hostDisplayPipeline().loadImage(path);
-        if (!m_slideshowNavLoadTimer) {
-            m_slideshowNavLoadTimer = new QTimer(this);
-            m_slideshowNavLoadTimer->setSingleShot(true);
-            // 80ms: single taps still climb quickly; hold settles after burst.
-            m_slideshowNavLoadTimer->setInterval(80);
-            connect(m_slideshowNavLoadTimer, &QTimer::timeout, this, [this]() {
-                if (!m_imageView || !isImageMode() || isSlideshowSession()) {
-                    return;
-                }
-                if (m_currentIndex < 0
-                    || m_currentIndex >= m_session.paths().size()) {
-                    return;
-                }
-                m_imageView->hostSlideshow().setSlideshowNavHot(false);
-                // Full load + PreferCache climb for the settled index only.
-                m_imageView->hostDisplayPipeline().loadImage(m_session.paths().at(m_currentIndex));
-                // ±1 neighbors: overview tiles into global path RAM (1212 retain).
-                QStringList nbr;
-                if (m_currentIndex > 0) {
-                    nbr << m_session.paths().at(m_currentIndex - 1);
-                }
-                if (m_currentIndex + 1 < m_session.paths().size()) {
-                    nbr << m_session.paths().at(m_currentIndex + 1);
-                }
-                m_imageView->hostTileNeighborPrefetch().prefetchPaths(nbr, 4);
-            });
-        }
         m_slideshowNavLoadTimer->start();
     } else if (isGalleryMode() && m_imageView) {
         // Filmstrip / keyboard nav (ensureGalleryVisible): select the tile and

@@ -492,6 +492,8 @@ private:
     bool refreshSameCurrentIndex(bool ensureGalleryVisible);
     void publishSessionCursorForIndex(int index);
     void applyCurrentIndexCanvasChange(const QString &path, bool ensureGalleryVisible);
+    /** Create the shared Image-mode ←/→ settle timer once (slideshow + normal). */
+    void ensureSlideshowNavLoadTimer();
     void finishCurrentIndexChromeUpdate();
     void updateNavigationActions();
     void updateNavPrevNextSlideshowActions(bool hasFiles, bool hasMany);

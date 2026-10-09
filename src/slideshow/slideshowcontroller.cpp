@@ -1708,8 +1708,19 @@ void SlideshowController::setSlideshowUnderlayVisible(bool visible)
     if (hud().isProgressActive()) {
         visible = false;
     }
-    if (ImageItem *item = m_view->targetItem()) {
-        item->setVisible(visible);
+    // Match hideSlideshowUnderlay: every ImageItem, not only targetItem.
+    // Showing only the target left spread/double-view siblings invisible and
+    // left a sole underlay hidden when targetItem() was briefly null.
+    if (!m_view->canvasScene()) {
+        if (ImageItem *item = m_view->targetItem()) {
+            item->setVisible(visible);
+        }
+        return;
+    }
+    for (QGraphicsItem *gi : m_view->canvasScene()->items()) {
+        if (qgraphicsitem_cast<ImageItem *>(gi)) {
+            gi->setVisible(visible);
+        }
     }
 }
 
@@ -1718,14 +1729,7 @@ void SlideshowController::hideSlideshowUnderlay()
 {
     // Hide every canvas item — new LoadReplace items default to visible and
     // were slipping past a single m_view->targetItem() hide (paint: underlayVisible=true).
-    if (!m_view->canvasScene()) {
-        return;
-    }
-    for (QGraphicsItem *gi : m_view->canvasScene()->items()) {
-        if (qgraphicsitem_cast<ImageItem *>(gi)) {
-            gi->setVisible(false);
-        }
-    }
+    setSlideshowUnderlayVisible(false);
 }
 
 namespace {

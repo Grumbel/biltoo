@@ -515,6 +515,10 @@ void MainWindow::stopSlideshow()
     if (m_cursorHideTimer) {
         m_cursorHideTimer->stop();
     }
+    // Drop any armed Image-mode ←/→ settle so a post-show navHot cannot stick.
+    if (m_slideshowNavLoadTimer) {
+        m_slideshowNavLoadTimer->stop();
+    }
     if (m_imageView) {
         m_imageView->hostSlideshow().setSlideshowMotionPaused(false);
         m_imageView->hostSlideshow().setSlideshowPausedHud(false);

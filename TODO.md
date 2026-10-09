@@ -1,9 +1,23 @@
 # TODO / agent handoff
 
-## Status (2026-10-07)
+## Status (2026-10-09)
 
-**Tip:** source records + page profiles + Status panel (Claude Code, direct
-commits on master; no bundle).
+**Tip:** fix Image mode blank after leaving slideshow (navHot settle timer).
+
+### Fix: ImageView blank / next-prev dead after slideshow
+Root cause: `m_slideshowNavLoadTimer` was created with *whichever* connect
+ran first (slideshow path vs normal Image path). After a slideshow session the
+slideshow-only timeout kept firing, saw `!isSlideshowSession()`, and returned
+**without clearing `navHot`**. Subsequent ←/→ stayed soft-only forever; empty
+soft/LQIP left a blank viewport. Gallery→Image still worked because
+`Image::enter` loads without navHot.
+
+Changes:
+- Unified `ensureSlideshowNavLoadTimer()` — one callback branches on
+  `isSlideshowSession()` and always clears navHot on settle.
+- `stopSlideshow` stops the settle timer.
+- `setSlideshowUnderlayVisible` restores *all* ImageItems (symmetric with
+  `hideSlideshowUnderlay`).
 
 ### Session 2026-10-08 (tile corruption, --no-cache, thumtoo subtree)
 Details and open checks: [docs/SESSION_2026-10-08_TILE_CORRUPTION.md](docs/SESSION_2026-10-08_TILE_CORRUPTION.md).
@@ -26,6 +40,7 @@ Open follow-ups:
   cap, vector/mixed pages to −4, Status panel values); real-world PDFs.
 - EPUB: profile + stats in Status, PDF zoom rules. DjVu: profile +
   page-decode stats; zoom floor 0 (native pixels).
+- Manual QA: enter/leave slideshow, then Image next/prev (this tip).
 
 ### Tile loading state machine
 Normative: [docs/TILE_STATE_MACHINE.md](docs/TILE_STATE_MACHINE.md) (includes
@@ -45,14 +60,6 @@ Open follow-ups:
 ### Depends on
 thumtoo `91995ad` (PDF + DjVu + EPUB rendering rewrites: pdf/djvu_page_profile,
 *_document_render_stats, PdfCellRender / DjvuCellRender) or later.
-
-### Earlier: 2892.16
-
-### 2892.16
-- View → Smooth Scaling drives thumtoo::set_smooth_image_scaling + invalidateAll.
-
-### Depends on
-thumtoo-040.2-smooth-image-scale (set_smooth_image_scaling API).
 
 ### Bundle policy
 Work-line base: `a889409`. Full stack `a889409..HEAD`.
