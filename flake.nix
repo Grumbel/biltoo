@@ -442,16 +442,21 @@
               export PATH="${piperServerFull}/bin:$PATH"
               export TEXT2SPRECH_PIPER_MODELS="${piperVoiceDir}"
               export LD_LIBRARY_PATH="${pkgs.pipewire}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+              export DEBUGINFOD_URLS="''${DEBUGINFOD_URLS:-https://debuginfod.nixos.org}"
+              dbg_infod=on
+              [ -n "''${BILTOO_NO_DEBUGINFOD:-}" ] && dbg_infod=off
               # -q: less banner noise. -ex run: start biltoo without typing "run".
               # Pagination off so long backtraces are not blocked on a pager.
-              # debuginfod off: avoid the "supports auto-downloading" banner.
+              # debuginfod on: fetch Qt/glib symbols from the NixOS server so
+              # crashes inside libQt6* show real frames. Disable with
+              # BILTOO_NO_DEBUGINFOD=1 (offline / banner noise).
               # After run: quit only on normal exit (status 0). Non-zero exit,
               # signals, and stops leave an interactive prompt for bt / etc.
               # No exec: return to the interactive shell when gdb exits.
               gdb -q \
                 -ex "set pagination off" \
                 -ex "set confirm off" \
-                -ex "set debuginfod enabled off" \
+                -ex "set debuginfod enabled $dbg_infod" \
                 -ex run \
                 -ex 'python
 try:
