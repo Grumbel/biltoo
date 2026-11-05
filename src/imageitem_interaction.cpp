@@ -836,7 +836,7 @@ void ImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
         // Live tiles / debug overlay must not sit under frozen ItemCoordinateCache.
         if ((tilesLive || tilePlanDebugOverlayEnabled())
             && cacheMode() != QGraphicsItem::NoCache) {
-            setCacheMode(QGraphicsItem::NoCache);
+            deferCacheOff(); // not setCacheMode: we are inside drawItemHelper
         }
 
         // EMB (≤320) or LQIP (≤96) only under tiles — not soft/HOST (KILL_SOFT).
@@ -921,8 +921,14 @@ void ImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
                         || liveEdge <= DisplayQuality::kLqipMaxEdge)) {
                     setPixmap(QPixmap::fromImage(live));
                     if (cacheMode() == QGraphicsItem::ItemCoordinateCache) {
-                        setCacheMode(QGraphicsItem::NoCache);
-                        setCacheMode(QGraphicsItem::ItemCoordinateCache);
+                        // Rebake next turn; cache mode must not change in paint.
+                        deferCacheOff();
+                        QTimer::singleShot(0, QCoreApplication::instance(),
+                                           [this, alive = m_selfAlive]() {
+                            if (alive && *alive) {
+                                syncGalleryScrollCache();
+                            }
+                        });
                     }
                 }
                 // Tile cells: only EMB/LQIP-band pixmap as underlay (KILL_SOFT).

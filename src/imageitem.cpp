@@ -15,6 +15,7 @@
 #include "item/placementlinear.h"
 #include "content/contentxform.h"
 
+#include <QCoreApplication>
 #include <QCursor>
 #include <QGraphicsScene>
 #include <QGraphicsSceneHoverEvent>
@@ -28,6 +29,7 @@
 #include <QPolygonF>
 #include <QStyle>
 #include <QStyleOptionGraphicsItem>
+#include <QTimer>
 #include <QtMath>
 
 bool ImageItem::s_contentEditMarksVisible = true;
@@ -45,8 +47,23 @@ bool ImageItem::contentEditMarksVisible()
     return s_contentEditMarksVisible;
 }
 
+void ImageItem::deferCacheOff()
+{
+    std::shared_ptr<bool> alive = m_selfAlive;
+    QTimer::singleShot(0, QCoreApplication::instance(), [this, alive]() {
+        if (!alive || !*alive) {
+            return;
+        }
+        if (cacheMode() != QGraphicsItem::NoCache) {
+            setCacheMode(QGraphicsItem::NoCache);
+        }
+        update();
+    });
+}
+
 ImageItem::~ImageItem()
 {
+    *m_selfAlive = false;
     // Invalidate pending QTimer::singleShot from tickTileLod (queued on the
     // scene/app, not tied to this QGraphicsItem lifetime). Pipeline still owns
     // the bag unique_ptr until releaseTileBag / releaseAllTileBags.

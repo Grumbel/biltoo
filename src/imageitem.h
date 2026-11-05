@@ -4,6 +4,7 @@
 #ifndef IMAGEITEM_H
 #define IMAGEITEM_H
 
+#include <memory>
 #include "imageview_types.h"
 #include "color/coloradjust.h"
 #include "content/contentxform.h"
@@ -315,6 +316,15 @@ private:
     /** Non-owning pointer to pipeline map entry. */
     void attachTileLodBag(tilelod::ItemBag *bag);
     void detachTileLodBag();
+
+    /**
+     * Drop the item cache after the current paint returns. Never call
+     * setCacheMode() from paint(): Qt's drawItemHelper still holds the cache
+     * object and writes to it after paint (use-after-free, crash in
+     * QPixmapCache::Key::~Key).
+     */
+    void deferCacheOff();
+    std::shared_ptr<bool> m_selfAlive = std::make_shared<bool>(true);
 
     /** Non-owning when pipeline holds the unique_ptr in its map. */
     tilelod::ItemBag *m_tileLodAttached = nullptr;
