@@ -85,6 +85,11 @@ Recorded decisions (`what`):
 Any new heuristic that changes what a source shows must record a decision
 here. A heuristic that cannot be seen in the Status panel is a bug.
 
+Image focus records `original quality`: the native decode is eligible up to
+64 Mi pixels when the image is at most 4 Mi pixels or the projected long edge
+is at least half native. The record shows waiting, decoding, original, failure,
+or the reason for retaining tiles. Page references remain on the tile path.
+
 ## Status panel
 
 Panels → Status shows the focused item (Image mode item, else the

@@ -253,6 +253,9 @@ QSize ImageItem::tileNativeSize() const
 
 bool ImageItem::tileLodWanted() const
 {
+    if (hasOriginalDisplayPixels() && m_galleryCellSize.isEmpty()) {
+        return false;
+    }
     if (tileLodSuppressed() || m_path.isEmpty() || !ThumtooCache::isAvailable()) {
         return false;
     }

@@ -1,5 +1,12 @@
 # TODO / agent handoff
 
+Image-mode original quality: ordinary images up to 64 Mi pixels now have an
+asynchronous original-decode handoff; tiles remain visible until it completes.
+Large images and page/PDF-image references still use lossy tiles. A bounded
+lossless native-tile source is needed to provide original quality for those
+without full-frame memory costs. Verify the handoff interactively, including
+zoom, navigation, and content appearance changes.
+
 ## Status (2026-10-09)
 
 **Tip:** fix Image mode blank after leaving slideshow (navHot settle timer).

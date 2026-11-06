@@ -35,6 +35,8 @@
 #include "util/ttfp_trace.h"
 
 #include <QFileInfo>
+#include <QDateTime>
+#include <thumtoo/lod/source_records.hpp>
 #include <QThreadPool>
 #include <QMutex>
 #include <QWaitCondition>
@@ -794,7 +796,92 @@ void DisplayPipelineController::driveImageFocusSurface()
         return;
     }
     const SessionImageId sid = resolveItemSessionId(item, b->sessionId);
-    Q_UNUSED(sid);
+    // Tiles give immediate feedback, but their JPEG encoding is not a final
+    // quality representation. Decode manageable originals off the GUI thread
+    // when the view approaches native resolution (or the image is small).
+    const QSize native = m_host->hostSizeBook().hasDefinitive(path)
+        ? m_host->logicalSizeForPath(path) : QSize();
+    const qint64 pixels = qint64(native.width()) * native.height();
+    const int nativeEdge = qMax(native.width(), native.height());
+    const int need = itemOnScreenNeedEdge(item, true);
+    constexpr qint64 kMaxOriginalPixels = 64LL * 1024 * 1024;
+    constexpr qint64 kSmallOriginalPixels = 4LL * 1024 * 1024;
+    const bool pageSource = PagePath::isPdfImageRef(path) || PagePath::isPageRef(path);
+    const char *quality = item->hasOriginalDisplayPixels() ? "original"
+        : pageSource ? "tiles" : !native.isValid() || pixels <= 0 ? "waiting for size"
+        : pixels > kMaxOriginalPixels ? "tiles" : m_originalDecodePending.contains(path) ? "decoding"
+        : m_originalDecodeFailed.contains(path) ? "decode failed"
+        : pixels <= kSmallOriginalPixels || qint64(need) * 2 >= nativeEdge ? "eligible" : "tiles";
+    const char *reason = pageSource ? "Page loader can return cached pixels"
+        : pixels > kMaxOriginalPixels ? "Original exceeds 64 Mi pixels"
+        : "Original at up to 4 Mi pixels or at half native screen size; one decode at a time";
+    auto &records = tilelod::SourceRecords::instance();
+    const std::string key = path.toStdString();
+    if (!pageSource) records.ensure(key, tilelod::SourceKind::Image);
+    if (records.find(key)) {
+        records.decide(key, "original quality", quality, reason, QDateTime::currentMSecsSinceEpoch());
+    }
+    if (!PagePath::isPdfImageRef(path) && !PagePath::isPageRef(path)
+        && !item->hasOriginalDisplayPixels() && native.isValid() && pixels > 0
+        && pixels <= kMaxOriginalPixels
+        && (pixels <= kSmallOriginalPixels || qint64(need) * 2 >= nativeEdge)
+        && m_originalDecodePending.isEmpty()
+        && !m_originalDecodeFailed.contains(path)
+        && !m_host->hostCrop().isCropDraftLockedPath(path)) {
+        WorkspaceItemState want = wantAppearanceForItem(item, sid);
+        if (sid != kInvalidSessionImageId) {
+            want = SessionAppearance::orientAuthorityWant(
+                m_host->itemWorld().hasContentOrient(sid),
+                m_host->sessionAppearanceValue(sid));
+        }
+        const quint64 gen = loadGate().generation();
+        QPointer<QObject> life(m_host->hostObject());
+        DisplayPipelineController *pipe = this;
+        m_originalDecodePending.insert(path);
+        records.decide(key, "original quality", "decoding", reason,
+                       QDateTime::currentMSecsSinceEpoch());
+        QThreadPool::globalInstance()->start([life, pipe, path, sid, want, gen, nativeEdge]() {
+            const QImage raw = ImageLoader::load(path);
+            const QImage display = raw.isNull() || ImageCache::longEdge(raw) < nativeEdge ? QImage() :
+                SessionAppearance::materializeDisplay(raw, want, SessionAppearance::PixelKind::FullSource);
+            if (!life) return;
+            QMetaObject::invokeMethod(life.data(), [life, pipe, path, sid, want, gen, display]() {
+                if (!life || !pipe->host()) return;
+                pipe->m_originalDecodePending.remove(path);
+                if (display.isNull()) {
+                    pipe->m_originalDecodeFailed.insert(path);
+                    pipe->driveImageFocusSurface();
+                    return;
+                }
+                auto *host = pipe->host();
+                if (!pipe->loadGate().accepts(gen) || !host->isImageMode()
+                    || host->hostCrop().isCropDraftLockedPath(path)) {
+                    pipe->driveImageFocusSurface();
+                    return;
+                }
+                ImageItem *current = host->primaryItem();
+                if (!current || current->path() != path
+                    || pipe->resolveItemSessionId(current) != sid) {
+                    pipe->driveImageFocusSurface();
+                    return;
+                }
+                WorkspaceItemState currentWant = pipe->wantAppearanceForItem(current, sid);
+                if (sid != kInvalidSessionImageId) {
+                    currentWant = SessionAppearance::orientAuthorityWant(
+                        host->itemWorld().hasContentOrient(sid), host->sessionAppearanceValue(sid));
+                }
+                if (!ContentXform::equal(ContentXform::Value::fromState(want),
+                                         ContentXform::Value::fromState(currentWant))) {
+                    pipe->driveImageFocusSurface();
+                    return;
+                }
+                pipe->attachDisplaySample(current, display, want, SessionAppearance::PixelKind::FullSource);
+                current->setOriginalDisplayPixels(true);
+                pipe->driveImageFocusSurface();
+                if (host->viewportWidget()) host->viewportWidget()->update();
+            }, Qt::QueuedConnection);
+        });
+    }
     {
         const auto pol =
             ThumtooCache::hasDurableTilesKnown(path)

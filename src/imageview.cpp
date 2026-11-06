@@ -190,6 +190,9 @@ ImageView::ImageView(QWidget *parent)
                     // soft sample); entering the band needs a tick now.
                     ThumtooCache::noteCachedSize(path, size);
                     m_displayPipeline->tickPrimaryTileLod(8);
+                    if (isImageMode() && path == m_image.classicPath()) {
+                        m_displayPipeline->driveImageFocusSurface();
+                    }
                 }
                 hostGallerySizeResolve().noteProbeSettled(path, valid);
             });

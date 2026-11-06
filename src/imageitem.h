@@ -98,6 +98,8 @@ public:
      * not count — gallery still schedules a higher ladder / full load.
      */
     bool hasDecodedPixels() const { return !m_source.isNull() && !m_previewPixels; }
+    bool hasOriginalDisplayPixels() const { return m_originalDisplayPixels && hasDecodedPixels(); }
+    void setOriginalDisplayPixels(bool original) { m_originalDisplayPixels = original; update(); }
     /** Any displayable pixels (full decode or soft preview). */
     bool hasDisplayPixels() const { return !m_source.isNull() || !m_preview.isNull(); }
     /** Long edge of current display pixels (0 if none). */
@@ -338,6 +340,7 @@ private:
     /** Downscaled stand-in; intrinsic size stays full resolution. */
     QImage m_preview;
     bool m_previewPixels = false;
+    bool m_originalDisplayPixels = false;
     qreal m_scaleX = 1.0;
     qreal m_scaleY = 1.0;
     qreal m_shear = 0.0;

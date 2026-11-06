@@ -82,6 +82,7 @@ void ImageItem::setPath(const QString &path)
     if (m_path == path) {
         return;
     }
+    m_originalDisplayPixels = false;
     m_path = path;
     // Kill pending tickTileLod singleShot so it cannot update() after this
     // item now represents a different file (stale path identity). Only when a
@@ -174,6 +175,7 @@ void ImageItem::setIntrinsicSize(const QSize &size)
 
 void ImageItem::setSourceImageReady(const QImage &image)
 {
+    m_originalDisplayPixels = false;
     // Display-ready sample: assign pixels + repaint only.
     // Do NOT prepareGeometryChange / applyLocalTransform — intrinsic size is
     // independent of sample resolution; those calls re-enter the scene and
@@ -237,6 +239,7 @@ void ImageItem::setPreviewImage(const QImage &preview)
 
 void ImageItem::clearDecodedPixels()
 {
+    m_originalDisplayPixels = false;
     if (m_source.isNull() && m_preview.isNull()) {
         return;
     }

@@ -137,7 +137,13 @@ See [GALLERY_PIXELS.md](GALLERY_PIXELS.md). Soft PreferCache underlay is removed
 1. If `have == 0`: TileSynth or tile pyramid (same as TileDisplay first step)
 2. PreferCache / TileSynth until Met or BestAvailable
 3. On BestAvailable while `want` > overview: **one Full** when no durable tiles
-4. When durable tiles exist, Image mode uses **tiles** instead of Full
+4. Durable tiles provide the responsive Image-mode display. For images up to
+   64 Mi pixels, Image mode also decodes the original asynchronously when the
+   projected long edge reaches half the native edge; images up to 4 Mi pixels
+   qualify immediately. Once the original and the current appearance are ready,
+   the original replaces tile paint. Page and PDF embedded-image references are
+   excluded because their current full-load path can read the cached ladder. Larger images
+   retain tile display pending a bounded lossless native-tile path.
 
 Slideshow uses TileDisplay only (screen-fit edge), never EscalateToFull.
 
