@@ -3,6 +3,7 @@
 
 #include "tilelod/tile_display_paint.hpp"
 #include "tilelod/tile_plan_debug_overlay.hpp"
+#include "tilelod/tile_painter.hpp"
 
 #include <QTransform>
 #include <QVector>
@@ -165,12 +166,15 @@ bool paint_tiles_display(PaintTilesDisplayArgs const &args)
   }
 
   painter->setRenderHint(QPainter::SmoothPixmapTransform, args.smooth);
+  const auto device = painter->deviceTransform();
+  painter->setRenderHint(QPainter::Antialiasing, false);
   bool drew = false;
   for (TilePaintCmd const &pc : paintCmds) {
-    if (pc.patch.isNull() || pc.dst.isEmpty()) {
+    const QRectF dst = aligned_tile_rect(device, pc.dst);
+    if (pc.patch.isNull() || dst.isEmpty()) {
       continue;
     }
-    painter->drawImage(pc.dst, pc.patch);
+    painter->drawImage(dst, pc.patch);
     drew = true;
   }
 

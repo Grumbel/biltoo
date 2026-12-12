@@ -30,6 +30,9 @@ struct PaintDrawPlanArgs {
   bool smooth = true;
 };
 
+/// Align shared edges in physical pixels, including the device pixel ratio.
+QRectF aligned_tile_rect(QTransform const& device, QRectF const& dst);
+
 /**
  * Paint a DrawPlan in **content coordinates** (same space as cmd.dst_content).
  * Exclusive src→dest per tile (no assemble-to-buffer; that starved the GUI).

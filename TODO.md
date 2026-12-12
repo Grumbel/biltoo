@@ -1,5 +1,8 @@
 # TODO / agent handoff
 
+Tile painters now align axis-aligned destinations to physical pixels.
+The tile_painter CTest checks coverage at fractional offsets and zooms.
+
 Image-mode original quality: ordinary images up to 64 Mi pixels now have an
 asynchronous original-decode handoff; tiles remain visible until it completes.
 Large images and page/PDF-image references still use lossy tiles. A bounded

@@ -1109,6 +1109,15 @@ if(Qt6Test_FOUND)
   add_test(NAME content_orient_paint_contract
     COMMAND biltoo-content-orient-paint-contract-test)
 
+  add_executable(biltoo-tile-painter-test
+    tests/tile_painter_test.cpp
+    src/tilelod/tile_painter.cpp
+  )
+  target_include_directories(biltoo-tile-painter-test PRIVATE
+    src "${THUMTOO_SOURCE_DIR}/include")
+  target_link_libraries(biltoo-tile-painter-test PRIVATE Qt6::Gui)
+  add_test(NAME tile_painter COMMAND biltoo-tile-painter-test)
+
   add_executable(biltoo-displaysurface-test
     tests/displaysurface_test.cpp
     src/display/displaysurface.cpp
