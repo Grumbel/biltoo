@@ -70,7 +70,12 @@ void TextLayerController::setShowRegions(bool on)
         return;
     }
     if (m_session.needsLayer()) {
-        refresh();
+        // Keep a layer installLayer just stored. refresh() reloads the store
+        // and would drop appearance OCR, which is not written there.
+        const QString path = m_view ? m_view->hostImage().classicPath() : QString();
+        if (!hasLiveLayer(path)) {
+            refresh();
+        }
     } else {
         m_session.resetLayerContent();
         m_session.clearSearchMatches();
@@ -110,6 +115,7 @@ void TextLayerController::installLayer(const ThumtooCache::PageTextLayer &layer,
     m_session.resetLayerContent();
     m_session.clearSearchMatches();
     m_session.setLayerContent(layer, path);
+    publishSessionLayer(path);
     restoreCurrentPageSelectionFromMulti();
     if (m_session.hasSearchQuery()) {
         recomputeSearchMatches();
@@ -136,6 +142,7 @@ bool TextLayerController::applyOcrLayer(bool force, const QString &lang)
         return false;
     }
     m_session.setLayerContent(layer, path);
+    publishSessionLayer(path);
     restoreCurrentPageSelectionFromMulti();
     if (m_session.hasSearchQuery()) {
         recomputeSearchMatches();
@@ -420,6 +427,11 @@ const ThumtooCache::PageTextLayer *TextLayerController::layerForItem(ImageItem *
         return nullptr;
     }
     const QString path = pathForItem(item);
+    // OCR install updates the session layer without a refresh. A member
+    // cache filled earlier (empty native extract) must not hide that text.
+    if (hasLiveLayer(path)) {
+        return &m_session.layerRef();
+    }
     SessionImageId sid = item->sessionId();
     // Only fall back to the session cursor id for the classic/primary underlay.
     // Secondary spread pages must keep their own sid or we paint every page's
@@ -443,12 +455,6 @@ const ThumtooCache::PageTextLayer *TextLayerController::layerForItem(ImageItem *
                 return &(*it);
             }
         }
-    }
-    // Primary session layer only for the page that owns layerPath.
-    if (m_session.pageBoundsValid()
-        && !m_session.layerPathRef().isEmpty()
-        && path == m_session.layerPathRef()) {
-        return &m_session.layerRef();
     }
     return nullptr;
 }
@@ -478,7 +484,7 @@ void TextLayerController::ensureMemberLayers()
         if (sid == kInvalidSessionImageId) {
             continue;
         }
-        if (path == m_session.layerPathRef() && m_session.pageBoundsValid()) {
+        if (hasLiveLayer(path)) {
             m_memberLayers.insert(sid, m_session.layerRef());
             m_memberPaths.insert(sid, path);
             continue;
@@ -833,6 +839,52 @@ void TextLayerController::setHoverRegion(int regionIndex)
     emit hoverChanged(regionIndex);
 }
 
+bool TextLayerController::hasLiveLayer(const QString &path) const
+{
+    return !path.isEmpty() && path == m_session.layerPathRef()
+        && (m_session.pageBoundsValid() || m_session.hasRegions());
+}
+
+void TextLayerController::publishSessionLayer(const QString &path)
+{
+    if (!hasLiveLayer(path)) {
+        return;
+    }
+    const ThumtooCache::PageTextLayer layer = m_session.layerRef();
+    for (auto it = m_memberPaths.cbegin(); it != m_memberPaths.cend(); ++it) {
+        if (it.value() == path) {
+            m_memberLayers.insert(it.key(), layer);
+        }
+    }
+    if (!m_view) {
+        return;
+    }
+    const SessionImageId current = currentSessionId();
+    auto publishSid = [&](SessionImageId sid) {
+        if (sid == kInvalidSessionImageId) {
+            return;
+        }
+        m_memberLayers.insert(sid, layer);
+        m_memberPaths.insert(sid, path);
+    };
+    if (path == m_view->hostImage().classicPath()) {
+        publishSid(current);
+    }
+    if (!m_view->isImageMode()) {
+        return;
+    }
+    for (ImageItem *item : m_view->liveItems()) {
+        if (!item || pathForItem(item) != path) {
+            continue;
+        }
+        SessionImageId sid = item->sessionId();
+        if (sid == kInvalidSessionImageId && item == m_view->primaryItem()) {
+            sid = current;
+        }
+        publishSid(sid);
+    }
+}
+
 SessionImageId TextLayerController::currentSessionId() const
 {
     ImageItem *item = m_view->primaryItem();
@@ -1075,6 +1127,7 @@ TextLayerController::SpeakPlan TextLayerController::buildSpeakPlan(SpeakScope sc
         if (doc && !doc->paths().isEmpty()) {
             const QStringList paths = doc->paths();
             const QVector<SessionImageId> ids = doc->ids();
+            bool sawLive = false;
             for (int i = 0; i < paths.size(); ++i) {
                 const QString &path = paths.at(i);
                 if (path.isEmpty()) {
@@ -1082,15 +1135,18 @@ TextLayerController::SpeakPlan TextLayerController::buildSpeakPlan(SpeakScope sc
                 }
                 SessionImageId sid = (i < ids.size()) ? ids.at(i) : kInvalidSessionImageId;
                 ThumtooCache::PageTextLayer layer;
-                if (sid != kInvalidSessionImageId && m_memberLayers.contains(sid)
-                    && m_memberPaths.value(sid) == path) {
-                    layer = m_memberLayers.value(sid);
-                } else if (path == m_session.layerPathRef() && m_session.pageBoundsValid()) {
+                // Live OCR/install wins. m_memberLayers often still holds the
+                // empty native layer from the refresh that ran before OCR.
+                if (hasLiveLayer(path)) {
+                    sawLive = true;
                     layer = m_session.layerRef();
                     if (sid != kInvalidSessionImageId) {
                         const_cast<TextLayerController *>(this)->m_memberLayers.insert(sid, layer);
                         const_cast<TextLayerController *>(this)->m_memberPaths.insert(sid, path);
                     }
+                } else if (sid != kInvalidSessionImageId && m_memberLayers.contains(sid)
+                    && m_memberPaths.value(sid) == path) {
+                    layer = m_memberLayers.value(sid);
                 } else {
                     layer = TextLayerResolve::load(path, m_session.layerPreferValue());
                     if (sid != kInvalidSessionImageId && layer.pageBounds.isValid()) {
@@ -1107,8 +1163,16 @@ TextLayerController::SpeakPlan TextLayerController::buildSpeakPlan(SpeakScope sc
             while (plan.text.endsWith(QLatin1Char('\n'))) {
                 plan.text.chop(1);
             }
-            if (!plan.spans.isEmpty()) {
-                // cursor may sit past last span after padding; spans stay valid.
+            // The page on screen is not a session path (archive member vs
+            // container, or a path the list does not spell the same way).
+            // Speak that layer instead of reporting that the document is empty.
+            if (!sawLive && plan.text.trimmed().isEmpty()
+                && hasLiveLayer(m_session.layerPathRef())) {
+                appendLayerOrder(currentSessionId(), m_session.layerRef(),
+                                 cursor, prevBlock, havePrev);
+                while (plan.text.endsWith(QLatin1Char('\n'))) {
+                    plan.text.chop(1);
+                }
             }
             return plan;
         }

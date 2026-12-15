@@ -1,5 +1,10 @@
 # TODO / agent handoff
 
+Text to speech uses the OCR layer just installed on the current path. A
+refresh before OCR no longer leaves an empty native copy in the member cache
+that Speak treats as the whole document (`textlayercontroller.cpp`,
+`hasLiveLayer` / `publishSessionLayer`).
+
 Tile painters now align axis-aligned destinations to physical pixels.
 The tile_painter CTest checks coverage at fractional offsets and zooms.
 

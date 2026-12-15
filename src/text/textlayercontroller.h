@@ -153,6 +153,14 @@ private:
     SessionImageId currentSessionId() const;
     void syncMultiSelectionFromCurrentPage(const QVector<int> &ids);
     void restoreCurrentPageSelectionFromMulti();
+    /**
+     * The layer installLayer / OCR just put on this path. It wins over
+     * m_memberLayers, which refresh() may have filled with an empty native
+     * layer before OCR ran.
+     */
+    bool hasLiveLayer(const QString &path) const;
+    /** Copy the live layer into every member-cache slot for @p path. */
+    void publishSessionLayer(const QString &path);
 
     QRectF rubberBandImageRect() const;
     void finishRubberBand();

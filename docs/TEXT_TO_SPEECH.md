@@ -138,6 +138,12 @@ builds an intermediate string for synthesis:
 `SpeakSpan` offsets map characters in that string back to region indices for
 highlight progress. Clipboard/`pageTextInReadingOrder()` still use newline joins.
 
+Speak reads the layer `installLayer` put on the current path ahead of
+`m_memberLayers`. A refresh before OCR caches the empty native extract under
+the page's session id; that cache must not hide the OCR text the page and the
+Text panel are already showing. Appearance OCR stays in memory only
+(`docs/OCR_COORDINATES.md`).
+
 ### Start position and Pause
 
 - **Speak** always uses the **full page** SpeakPlan. If regions are selected, speech
